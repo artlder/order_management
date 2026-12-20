@@ -1473,6 +1473,115 @@ async function removeStaff(email) {
   toast('뺐습니다');
 }
 
+/* ---------------- 휴대폰에 앱으로 설치 ----------------
+   안드로이드·PC 크롬/엣지/삼성 인터넷: 브라우저가 주는 설치 창을 바로 띄웁니다.
+   아이폰·아이패드: 설치 창이 없어서 "공유 → 홈 화면에 추가" 방법을 보여 줍니다.
+   카카오톡 등 다른 앱 안의 인터넷 창: 설치도 구글 로그인도 안 되므로 바깥 인터넷 앱으로 열게 합니다. */
+
+const install = { prompt: null };
+const UA = navigator.userAgent;
+const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/i.test(UA);
+const IN_APP = /KAKAOTALK/i.test(UA) ? 'kakao'
+  : /NAVER\(inapp|Instagram|FBAN|FBAV|FB_IAB|Line\/|DaumApps|BAND\/|everytimeApp|; wv\)/i.test(UA) ? 'other' : '';
+const INSTALL_LATER = 'pulip-install-later';
+
+const isInstalledApp = () =>
+  window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+function renderInstall() {
+  const can = !isInstalledApp();
+  $$('[data-install]').forEach((b) => { b.hidden = !can; });
+  let later = false;
+  try { later = Boolean(localStorage.getItem(INSTALL_LATER)); } catch { /* 저장 못 하는 기기 */ }
+  $('#install-card').hidden = !(can && (IS_IOS || IS_ANDROID || install.prompt) && !later);
+  const where = IS_IOS || IS_ANDROID ? '휴대폰' : '이 컴퓨터';
+  $('#install-card b').textContent = `${where}에 앱으로 설치할 수 있어요`;
+  $('#btn-install').textContent = `${where}에 앱으로 설치`;
+
+  const banner = $('#banner-inapp');
+  banner.hidden = !(IN_APP && can);
+  if (IN_APP) {
+    $('#banner-inapp-text').textContent = IN_APP === 'kakao'
+      ? '카카오톡 안에서 열려 있습니다. 여기서는 로그인과 앱 설치가 안 될 수 있어요.'
+      : '다른 앱 안에서 열려 있습니다. 로그인과 앱 설치가 안 되면 오른쪽 위(또는 아래) 메뉴에서 "다른 브라우저로 열기"를 눌러 주세요.';
+    banner.querySelector('[data-open-outside]').hidden = IN_APP !== 'kakao';
+  }
+}
+
+function openOutside() {
+  // 카카오톡이 지원하는 "바깥 인터넷 앱으로 열기" 주소
+  location.href = `kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}`;
+}
+
+async function onInstall() {
+  if (IN_APP === 'kakao') { openOutside(); return; }
+  if (install.prompt) {
+    const p = install.prompt;
+    install.prompt = null;
+    try {
+      await p.prompt();
+      const choice = await p.userChoice;
+      if (choice && choice.outcome === 'accepted') toast('설치하고 있습니다. 잠시 뒤 홈 화면에 "주문장부" 아이콘이 생깁니다.', 5000);
+    } catch {
+      showInstallGuide();
+    }
+    renderInstall();
+    return;
+  }
+  showInstallGuide();
+}
+
+const SHARE_ICON = '<svg class="share-ico" viewBox="0 0 24 24" width="22" height="22" aria-label="공유"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 11H5.5v9.5h13V11H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+
+function showInstallGuide() {
+  let steps;
+  let note = '';
+  if (IN_APP) {
+    steps = [
+      '지금은 다른 앱 안의 인터넷 창이라 설치가 안 됩니다.',
+      '오른쪽 위(또는 아래)의 <b>⋮</b> 또는 <b>···</b> 메뉴를 누르세요.',
+      '<b>다른 브라우저로 열기</b>(아이폰은 <b>Safari로 열기</b>)를 누른 뒤, 다시 <b>앱으로 설치</b>를 눌러 주세요.',
+    ];
+  } else if (IS_IOS) {
+    steps = [
+      `화면 아래(아이패드는 위)의 <b>공유</b> 버튼 ${SHARE_ICON} 을 누르세요.`,
+      '나온 목록을 위로 올려 <b>홈 화면에 추가</b>를 누르세요.',
+      '오른쪽 위의 <b>추가</b>를 누르면 홈 화면에 <b>주문장부</b> 아이콘이 생깁니다.',
+    ];
+    note = '설치한 앱을 처음 열면 한 번 더 들어가기(로그인)를 해 주세요.';
+  } else if (IS_ANDROID) {
+    steps = [
+      '오른쪽 위의 <b>⋮</b> 메뉴를 누르세요. (삼성 인터넷은 아래의 <b>≡</b>)',
+      '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누르세요.',
+      '<b>설치</b>(또는 <b>추가</b>)를 누르면 홈 화면에 <b>주문장부</b> 아이콘이 생깁니다.',
+    ];
+    note = '메뉴에 설치가 안 보이면 이미 설치된 것일 수 있어요. 홈 화면이나 앱 목록에서 "주문장부"를 찾아보세요.';
+  } else {
+    steps = [
+      '크롬이나 엣지에서 이 장부를 여세요.',
+      '주소창 오른쪽 끝의 <b>설치</b> 아이콘(모니터 모양)을 누르거나, <b>⋮</b> 메뉴 → <b>앱으로 설치</b>를 누르세요.',
+      '휴대폰에 설치하려면 휴대폰에서 이 주소를 열고 <b>휴대폰에 앱으로 설치</b>를 누르세요.',
+    ];
+  }
+  $('#install-steps').innerHTML = steps.map((s) => `<li>${s}</li>`).join('');
+  $('#install-note').textContent = note;
+  $('#install-note').hidden = !note;
+  $('#install-modal').hidden = false;
+  $('#install-close').focus();
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();          // 브라우저가 멋대로 띄우지 않게 하고, "앱으로 설치" 버튼으로 띄웁니다.
+  install.prompt = e;
+  if (document.readyState !== 'loading') renderInstall();
+});
+window.addEventListener('appinstalled', () => {
+  install.prompt = null;
+  renderInstall();
+  toast('설치했습니다 ✓ 이제 홈 화면의 "주문장부"로 여세요.', 5000);
+});
+
 /* ---------------- 오류 문구 ---------------- */
 
 function errorText(err, fallback) {
@@ -1530,6 +1639,16 @@ function bindEvents() {
 
     const lay = t.closest('[data-layout]');
     if (lay) { setLayout(lay.dataset.layout); return; }
+
+    if (t.closest('[data-install]')) { onInstall(); return; }
+    if (t.closest('[data-open-outside]')) { openOutside(); return; }
+    if (t.closest('#install-later')) {
+      try { localStorage.setItem(INSTALL_LATER, '1'); } catch { /* 무시 */ }
+      renderInstall();
+      toast('나중에 목록 맨 아래 "휴대폰에 앱으로 설치"로 할 수 있어요.', 4000);
+      return;
+    }
+    if (t.closest('#install-close') || t.id === 'install-modal') { $('#install-modal').hidden = true; return; }
 
     const dropProduct = t.closest('[data-drop-product]');
     if (dropProduct) { dropProductInput(Number(dropProduct.dataset.dropProduct)); return; }
@@ -1619,6 +1738,7 @@ function bindEvents() {
   $('#address-modal').addEventListener('click', (e) => { if (e.target.id === 'address-modal') closeAddressSearch(); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('#address-modal').hidden) closeAddressSearch();
+    if (e.key === 'Escape' && !$('#install-modal').hidden) $('#install-modal').hidden = true;
     if (e.key === 'Escape' && !$('#photo-modal').hidden) closePhotoViewer();
     else if (e.key === 'Escape' && !$('#product-modal').hidden && $('#modal').hidden) closeProductEdit();
   });
@@ -1710,6 +1830,7 @@ function onProductsChanged(list) {
 
 async function start() {
   bindEvents();
+  renderInstall();
   try {
     state.store = await createStore();
   } catch (err) {

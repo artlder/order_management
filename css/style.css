@@ -1078,3 +1078,29 @@ input[type=date] { font-variant-numeric: tabular-nums; }
   .order-row .r-sync { grid-column: 2 / -1; }
   .btn-ship-mini { min-height: 2.25rem; padding: 0.2rem 0.9rem; }
 }
+
+/* ---------- 휴대폰에 앱으로 설치 ---------- */
+.install-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--accent-tint);
+  border-radius: var(--r-surface);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+}
+.install-text { flex: 1; display: grid; gap: 0.15rem; min-width: 0; }
+.install-text b { font-size: var(--t-body); }
+.install-text span { font-size: var(--t-small); color: var(--ink-2); }
+.install-actions { display: flex; gap: 0.5rem; flex: none; }
+.install-box h2 { margin: 0 0 1rem; font-size: var(--t-lead); font-weight: 700; }
+.install-steps { margin: 0 0 1.5rem; padding-left: 1.5rem; display: grid; gap: 0.75rem; line-height: 1.55; }
+.install-steps li::marker { font-weight: 700; }
+.install-note { margin: -0.5rem 0 1.5rem; font-size: var(--t-small); color: var(--ink-2); background: var(--surface); border-radius: 6px; padding: 0.6rem 0.8rem; }
+.share-ico { display: inline-block; vertical-align: -0.3em; color: var(--accent-press); }
+.banner-inapp { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.9rem; }
+.banner-inapp span { flex: 1 1 14rem; }
+@media (max-width: 759px) {
+  .install-card { display: grid; padding: 1rem; }
+  .install-actions .btn { flex: 1; }
+}

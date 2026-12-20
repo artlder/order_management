@@ -1,10 +1,10 @@
 // 앱 화면 파일을 기기에 보관해서, 인터넷이 약해도 앱이 열리게 합니다.
 // 화면 파일은 "인터넷 먼저, 안 되면 보관본"이라 고친 내용이 바로 반영됩니다.
 // 주문 데이터는 여기서 다루지 않습니다(Firestore 가 따로 기기에 보관합니다).
-const CACHE = 'jumun-v2';
+const CACHE = 'jumun-v3';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/app.js', 'js/store.js', 'js/firebase-config.js',
-  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {
