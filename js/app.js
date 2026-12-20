@@ -18,6 +18,9 @@ const state = {
   query: '',
   view: 'loading',
   editingId: null,         // 고치는 중인 주문 id (새 주문이면 null)
+  user: null,
+  staff: [],               // 함께 쓰는 사람 [{id: 이메일, addedBy, addedAt}]
+  staffError: false,
   editingProductId: null,  // 이름을 고치는 중인 상품 id
   newPhoto: null,          // 새 상품에 넣을 사진(줄인 것)
   priceAuto: false,        // 주문 가격을 상품 가격으로 자동으로 채운 상태인지
@@ -143,10 +146,10 @@ function confirmBox(msg, okText = '네', cancelText = '아니요') {
 
 function showView(name) {
   state.view = name;
-  for (const v of ['loading', 'login', 'list', 'form', 'products']) {
+  for (const v of ['loading', 'login', 'list', 'form', 'products', 'people']) {
     $(`#view-${v}`).hidden = v !== name;
   }
-  const section = name === 'products' ? 'products' : (name === 'list' || name === 'form') ? 'list' : '';
+  const section = name === 'products' || name === 'people' ? name : (name === 'list' || name === 'form') ? 'list' : '';
   $$('.topnav-link').forEach((a) => {
     const on = a.dataset.nav === section;
     a.classList.toggle('active', on);
@@ -158,6 +161,7 @@ function parseRoute() {
   const h = location.hash.replace(/^#\/?/, '');
   if (h === 'new') return { name: 'new' };
   if (h === 'products') return { name: 'products' };
+  if (h === 'people') return { name: 'people' };
   if (h.startsWith('edit/')) return { name: 'edit', id: decodeURIComponent(h.slice(5)) };
   return { name: 'list' };
 }
@@ -204,6 +208,11 @@ function route() {
     const order = state.orders.find((o) => o.id === r.id);
     if (order) openForm(order);
     else { toast('그 주문을 찾지 못했습니다'); go('#/list'); }
+  } else if (r.name === 'people') {
+    closeProductEdit();
+    showView('people');
+    renderPeople();
+    window.scrollTo(0, 0);
   } else if (r.name === 'products') {
     closeProductEdit();
     showView('products');
@@ -652,7 +661,7 @@ function renderAc() {
   found.sort((a, b) =>
     (q ? (norm(a).startsWith(q) ? 0 : 1) - (norm(b).startsWith(q) ? 0 : 1) : 0)
     || (usage.get(norm(b)) || 0) - (usage.get(norm(a)) || 0)
-    || a.localeCompare(b, 'ko'));
+    || byName(a, b));
   found = found.slice(0, 6);
 
   ac.items = found.map((name) => ({ type: 'pick', name }));
@@ -921,7 +930,7 @@ function unregisteredFromOrders() {
 function renderProducts() {
   const q = $('#p-name').value.trim();
   const usage = productUsage();
-  const all = [...state.products].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const all = [...state.products].sort((a, b) => byName(a.name, b.name));
   const shown = q ? all.filter((p) => nameMatches(p.name, q)) : all;
 
   $('#products-heading').innerHTML = q
@@ -981,6 +990,10 @@ function onAddProduct(e) {
   toast(`"${name}" 등록했습니다 ✓`);
   input.focus();
 }
+
+// 이름 순서: 가방1, 가방2, … 가방10 처럼 숫자는 크기대로
+const nameCollator = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
+const byName = (a, b) => nameCollator.compare(a, b);
 
 /* 상품 고치기 창 */
 function openProductEdit(id) {
@@ -1167,6 +1180,72 @@ function exportCsv() {
   toast('파일을 내려받았습니다');
 }
 
+/* ---------------- 함께 쓰는 사람 ---------------- */
+
+const cleanEmail = (v) => String(v || '').trim().toLowerCase();
+const looksLikeEmail = (v) => /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/.test(v);
+
+function renderPeople() {
+  const me = cleanEmail(state.user && state.user.email);
+  $('#s-me').textContent = me || '(이메일 없음)';
+  const list = [...state.staff].sort((a, b) => byName(a.id, b.id));
+  const msg = $('#s-msg');
+  if (state.staffError) {
+    msg.textContent = 'Firebase 보안 규칙을 새로 게시해야 이 기능을 쓸 수 있습니다.';
+    msg.hidden = false;
+  }
+  $('#staff-list').innerHTML = list.map((s) => {
+    const mine = s.id === me;
+    const when = s.addedAt ? new Date(s.addedAt).toLocaleDateString('ko-KR') : '';
+    const by = s.addedBy ? `${esc(s.addedBy)}님이 ` : '';
+    return `
+      <li class="product-row staff-row">
+        <div class="product-main">
+          <span class="product-name">${esc(s.id)}${mine ? ' <small class="me-tag">(나)</small>' : ''}</span>
+          <span class="product-usage">${by}${esc(when)}${when ? '에 ' : ''}넣음</span>
+        </div>
+        <div class="product-actions">
+          ${mine ? '' : `<button type="button" class="btn btn-quiet btn-mini btn-del" data-staff-del="${esc(s.id)}">빼기</button>`}
+        </div>
+      </li>`;
+  }).join('');
+  const empty = $('#staff-empty');
+  empty.hidden = list.length > 0 || state.staffError;
+  empty.textContent = '아직 함께 쓰는 사람을 넣지 않았습니다.';
+}
+
+function onAddStaff(e) {
+  e.preventDefault();
+  const input = $('#s-email');
+  const email = cleanEmail(input.value);
+  const msg = $('#s-msg');
+  const fail = (t) => { msg.textContent = t; msg.hidden = false; input.focus(); };
+  if (!email) { fail('이메일 주소를 적어 주세요.'); return; }
+  if (!looksLikeEmail(email)) { fail('이메일 주소가 맞는지 확인해 주세요. 예: hong@gmail.com'); return; }
+  if (state.staff.some((s) => s.id === email)) { fail('이미 들어 있는 계정입니다.'); return; }
+  const doc = { addedBy: cleanEmail(state.user && state.user.email), addedAt: Date.now() };
+  state.staff = [...state.staff, { id: email, ...doc }];
+  state.store.save('staff', email, doc).catch((err) => {
+    console.error(err);
+    state.staff = state.staff.filter((s) => s.id !== email);
+    renderPeople();
+    toast(errorText(err, '넣지 못했습니다. 다시 해 주세요.'), 6000);
+  });
+  input.value = '';
+  msg.hidden = true;
+  renderPeople();
+  toast(`넣었습니다 ✓ 이제 그 계정으로 구글 로그인하면 됩니다.`, 4500);
+}
+
+async function removeStaff(email) {
+  const ok = await confirmBox(`${email}\n이 계정을 빼면 더 이상 장부를 볼 수 없습니다. 뺄까요?`, '빼기', '그만두기');
+  if (!ok) return;
+  state.staff = state.staff.filter((s) => s.id !== email);
+  state.store.remove('staff', email).catch((err) => toast(errorText(err, '빼지 못했습니다'), 6000));
+  renderPeople();
+  toast('뺐습니다');
+}
+
 /* ---------------- 오류 문구 ---------------- */
 
 function errorText(err, fallback) {
@@ -1184,7 +1263,7 @@ function errorText(err, fallback) {
   if (code.includes('network-request-failed') || code.includes('unavailable'))
     return '인터넷 연결을 확인해 주세요.';
   if (code.includes('permission-denied'))
-    return '이 계정은 장부를 쓸 권한이 없습니다. 설정을 확인해 주세요.';
+    return '이 계정은 아직 장부를 쓸 수 없습니다.';
   return fallback;
 }
 
@@ -1236,6 +1315,8 @@ function bindEvents() {
 
     const pEdit = t.closest('[data-p-edit]');
     if (pEdit) { openProductEdit(pEdit.dataset.pEdit); return; }
+    const sDel = t.closest('[data-staff-del]');
+    if (sDel) { removeStaff(sDel.dataset.staffDel); return; }
     const pDel = t.closest('[data-p-del]');
     if (pDel) { deleteProduct(pDel.dataset.pDel); }
   });
@@ -1308,6 +1389,8 @@ function bindEvents() {
   $('#btn-import').addEventListener('click', importProducts);
   $('#p-photo-btn').addEventListener('click', () => pickPhoto('new'));
   $('#p-price').addEventListener('input', (e) => { e.target.value = fmtPriceInput(e.target.value); });
+  $('#form-staff').addEventListener('submit', onAddStaff);
+  $('#s-email').addEventListener('input', () => { if (!state.staffError) $('#s-msg').hidden = true; });
   $('#form-product-edit').addEventListener('submit', saveProductEdit);
   $('#form-product-edit').addEventListener('input', () => { $('#pe-error').hidden = true; });
   $('#pe-price').addEventListener('input', (e) => { e.target.value = fmtPriceInput(e.target.value); });
@@ -1401,9 +1484,11 @@ async function start() {
   state.store.onAuth((user) => {
     state.unsubs.forEach((u) => u());
     state.unsubs = [];
+    state.user = user;
     if (!user) {
       state.orders = [];
       state.products = [];
+      state.staff = [];
       state.loaded = false;
       $('#btn-logout').hidden = true;
       $('#topnav').hidden = true;
@@ -1434,12 +1519,30 @@ async function start() {
       },
       (err) => {
         console.error(err);
-        const who = user.email ? `<br><small>(지금 들어온 계정: ${esc(user.email)})<br>오른쪽 위 "나가기"를 눌러 다른 계정으로 들어가세요.</small>` : '';
+        const denied = String(err && err.code || '').includes('permission-denied');
+        const who = user.email
+          ? `<br><small>지금 들어온 계정: <b>${esc(user.email)}</b><br>` +
+            (denied ? '장부를 이미 쓰고 있는 분께 이 이메일을 <b>사람</b> 메뉴에서 넣어 달라고 하세요.<br>넣어 준 뒤 이 화면을 새로 고침하면 됩니다.<br>' : '') +
+            '다른 계정으로 들어가려면 오른쪽 위 "나가기"를 누르세요.</small>'
+          : '';
+        $('#topnav').hidden = true;
         $('#view-loading').innerHTML =
           `<p class="center big-msg">${esc(errorText(err, '장부를 불러오지 못했습니다.'))}${who}</p>`;
         showView('loading');
       }
     ));
+
+    // 함께 쓰는 사람 목록 (규칙을 새로 게시하기 전에는 못 불러올 수 있음)
+    state.staffError = false;
+    state.unsubs.push(state.store.subscribe('staff', (list) => {
+      state.staff = list;
+      state.staffError = false;
+      if (state.view === 'people') renderPeople();
+    }, (err) => {
+      console.warn(err);
+      state.staffError = true;
+      if (state.view === 'people') renderPeople();
+    }));
 
     // 상품 목록은 못 불러와도 주문 장부는 쓸 수 있게 합니다.
     state.unsubs.push(state.store.subscribe('products', onProductsChanged, (err) => {

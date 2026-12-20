@@ -971,3 +971,24 @@ input[type=date] { font-variant-numeric: tabular-nums; }
 .pe-box .money input { width: 100%; }
 .pe-error { margin: 0.75rem 0 0; padding: 0.6rem 0.8rem; border-radius: var(--r-surface); background: var(--danger-tint); color: var(--danger); font-weight: 600; font-size: var(--t-small); }
 .pe-note { margin: 0.9rem 0 1.25rem; font-size: 0.9375rem; color: var(--ink-3); }
+
+/* 함께 쓰는 사람 */
+.people-help { margin: 0 0 1.25rem; color: var(--ink-2); line-height: 1.55; }
+.people-me { margin: 1.5rem 0 0.75rem; font-size: var(--t-small); color: var(--ink-2); }
+.people-me b { color: var(--ink); word-break: break-all; }
+.staff-row .product-name { word-break: break-all; }
+.me-tag { font-weight: 500; color: var(--ink-3); }
+.big-msg small b { color: var(--ink); }
+
+/* 머리글: 메뉴 글자가 세로로 쪼개지지 않게. 좁은 휴대폰에서는 로고 그림만 남김 */
+.topnav { flex: none; }
+.topnav-link, #btn-logout { white-space: nowrap; flex: none; }
+@media (max-width: 759px) {
+  .topbar-inner { gap: 0.5rem; }
+}
+@media (max-width: 440px) {
+  .topbar-inner:has(.topnav:not([hidden])) .wordmark-name { display: none; }
+  .topnav { gap: 0.15rem; }
+  .topnav-link { padding: 0.45rem 0.7rem; }
+  #btn-logout { padding: 0.45rem 0.8rem; }
+}

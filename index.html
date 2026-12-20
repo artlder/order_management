@@ -32,6 +32,7 @@
       <nav class="topnav" id="topnav" aria-label="메뉴" hidden>
         <a href="#/list" class="topnav-link" data-nav="list">주문</a>
         <a href="#/products" class="topnav-link" data-nav="products">상품</a>
+        <a href="#/people" class="topnav-link" data-nav="people">사람</a>
       </nav>
       <button type="button" id="btn-logout" class="btn btn-quiet" hidden>나가기</button>
     </div>
@@ -243,6 +244,28 @@
       </div>
       <ul id="product-list" class="product-list"></ul>
       <p id="products-empty" class="center empty" hidden></p>
+    </section>
+
+    <!-- 함께 쓰는 사람 -->
+    <section id="view-people" class="view" hidden>
+      <div class="list-head">
+        <div>
+          <p class="eyebrow">함께 쓰는 사람</p>
+          <h2 class="display">장부를 함께 쓰는 사람</h2>
+        </div>
+      </div>
+      <p class="people-help">여기에 넣은 <b>구글 계정</b>은 이 장부를 보고 적을 수 있습니다.<br>넣은 사람도 다른 사람을 넣거나 뺄 수 있습니다.</p>
+      <form id="form-staff" class="product-add" autocomplete="off" novalidate>
+        <label class="field-label" for="s-email">구글 이메일 <small>예: hong@gmail.com</small></label>
+        <div class="product-add-row">
+          <input type="email" id="s-email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="이메일 주소">
+          <button type="submit" id="btn-add-staff" class="btn btn-primary">추가하기</button>
+        </div>
+        <p id="s-msg" class="field-note" hidden></p>
+      </form>
+      <p class="people-me">지금 들어온 계정: <b id="s-me"></b></p>
+      <ul id="staff-list" class="product-list"></ul>
+      <p id="staff-empty" class="center empty" hidden></p>
     </section>
   </main>
 
