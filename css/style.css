@@ -998,3 +998,83 @@ input[type=date] { font-variant-numeric: tabular-nums; }
 .product-input-row { display: flex; gap: 0.4rem; align-items: center; }
 .product-input-row .ac { flex: 1; min-width: 0; }
 .product-input-row input { width: 100%; }
+
+/* ---------- 주문 목록: "목록" 보기 (한 줄에 한 주문) ---------- */
+.seller-filter { flex-wrap: wrap; row-gap: 0.75rem; }
+.layout-switch { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; }
+
+.order-list.rows { display: block; margin-top: -1.5rem; }
+.order-rows-head,
+.order-list.rows .order-row {
+  display: grid;
+  grid-template-columns: 0.9rem 3.6rem minmax(6.5rem, 10rem) minmax(0, 1fr) 6.8rem 9.2rem 6rem;
+  align-items: center;
+  column-gap: 0.9rem;
+  padding: 0.5rem 0.75rem;
+}
+.order-rows-head {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--hairline);
+  padding-top: 0.6rem;
+  padding-bottom: 0.6rem;
+}
+.order-list.rows .order-row {
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 1px solid var(--hairline);
+  min-height: 3.4rem;
+  font-size: var(--t-small);
+}
+.order-rows-head span:nth-child(5), .order-rows-head span:last-child { text-align: right; }
+.order-list.rows .order-row:hover { background: var(--surface); }
+.order-row > span { min-width: 0; }
+.order-row .r-status { justify-content: center; }
+.order-row .r-date { color: var(--ink-2); white-space: nowrap; }
+.order-row .r-name b { font-size: var(--t-body); font-weight: 700; }
+.order-row .r-name, .order-row .r-product { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-row .r-name small, .order-row .r-product small {
+  margin-left: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--ink-3);
+}
+.order-row .r-price { text-align: right; white-space: nowrap; font-weight: 600; }
+.order-row .r-phone { white-space: nowrap; }
+.order-row .r-phone a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--control-line); text-underline-offset: 3px; }
+.order-row .r-ship { text-align: right; white-space: nowrap; color: var(--ink-3); }
+.order-row .r-sync { grid-column: 4 / -1; font-size: 0.875rem; color: var(--ink-3); }
+.order-list.rows .order-row.shipped .r-name b { color: var(--ink-2); }
+.btn-ship-mini { min-height: 2.5rem; padding: 0.3rem 1rem; font-size: var(--t-small); }
+
+/* 중간 너비: 전화 칸은 빼고 */
+@media (max-width: 1023px) {
+  .order-rows-head,
+  .order-list.rows .order-row { grid-template-columns: 0.9rem 3.6rem minmax(6rem, 9rem) minmax(0, 1fr) 6.8rem 6rem; }
+  .order-rows-head span:nth-child(6), .order-row .r-phone { display: none; }
+}
+
+/* 휴대폰: 한 주문에 두 줄 — ① 날짜·성함·가격 ② 상품·출고 */
+@media (max-width: 759px) {
+  .layout-switch { margin-left: 0; flex-basis: 100%; }
+  .layout-switch .choices { flex: 1; }
+  .seller-filter .seller-filter-label { min-width: 3.1rem; }
+  .order-list.rows { margin-top: -0.75rem; }
+  .order-rows-head { display: none; }
+  .order-list.rows .order-row {
+    grid-template-columns: 0.7rem auto minmax(0, 1fr) auto;
+    grid-template-areas: "st date name price" "st prod prod ship";
+    column-gap: 0.6rem;
+    row-gap: 0.15rem;
+    padding: 0.55rem 0.25rem;
+  }
+  .order-row .r-status { grid-area: st; align-self: start; margin-top: 0.55rem; }
+  .order-row .r-date { grid-area: date; }
+  .order-row .r-name { grid-area: name; }
+  .order-row .r-name small { display: none; }
+  .order-row .r-price { grid-area: price; }
+  .order-row .r-product { grid-area: prod; color: var(--ink-2); }
+  .order-row .r-ship { grid-area: ship; }
+  .order-row .r-sync { grid-column: 2 / -1; }
+  .btn-ship-mini { min-height: 2.25rem; padding: 0.2rem 0.9rem; }
+}

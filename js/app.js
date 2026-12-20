@@ -15,6 +15,7 @@ const state = {
   loaded: false,
   filter: 'pending',
   sellerFilter: 'all',
+  layout: localStorage.getItem('pulip-list-layout') === 'rows' ? 'rows' : 'cards', // 크게(cards) / 목록(rows)
   query: '',
   view: 'loading',
   editingId: null,         // 고치는 중인 주문 id (새 주문이면 null)
@@ -249,6 +250,48 @@ function renderSellerFilter() {
   $('#seller-filter').innerHTML = opts.map(([v, label]) =>
     `<button type="button" class="choice-btn${state.sellerFilter === v ? ' on' : ''}" data-seller-filter="${esc(v)}" aria-pressed="${state.sellerFilter === v}">${esc(label)}</button>`
   ).join('');
+  const layouts = [['cards', '크게'], ['rows', '목록']];
+  $('#layout-choices').innerHTML = layouts.map(([v, label]) =>
+    `<button type="button" class="choice-btn${state.layout === v ? ' on' : ''}" data-layout="${v}" aria-pressed="${state.layout === v}">${label}</button>`
+  ).join('');
+}
+
+function setLayout(v) {
+  state.layout = v === 'rows' ? 'rows' : 'cards';
+  try { localStorage.setItem('pulip-list-layout', state.layout); } catch { /* 저장 못 해도 지금 화면은 바뀜 */ }
+  renderList();
+}
+
+// 목록 보기용 짧은 날짜: 올해면 12/20, 아니면 25.12.20
+function shortDate(s) {
+  if (!s) return '';
+  const [y, m, d] = s.split('-').map(Number);
+  if (!y || !m || !d) return s;
+  return y === new Date().getFullYear() ? `${m}/${d}` : `${String(y).slice(-2)}.${m}.${d}`;
+}
+
+const ROWS_HEAD = `
+  <div class="order-rows-head" aria-hidden="true">
+    <span></span><span>주문일</span><span>성함</span><span>상품 · 메모</span><span>가격</span><span>전화</span><span>출고</span>
+  </div>`;
+
+function orderRow(o) {
+  const shipped = Boolean(o.shipDate);
+  const tags = [o.seller, o.channel].filter(Boolean).join(' · ');
+  return `
+    <article class="order order-row ${shipped ? 'shipped' : ''}" data-id="${esc(o.id)}" tabindex="0"
+             aria-label="${esc(`${o.name} ${fmtDate(o.orderDate)} 주문 ${shipped ? '출고 완료' : '출고 전'}`)}">
+      <span class="r-status status" title="${shipped ? '출고 완료' : '출고 전'}"><i aria-hidden="true"></i></span>
+      <span class="r-date num" title="${esc(fmtDate(o.orderDate))} 주문">${esc(shortDate(o.orderDate))}</span>
+      <span class="r-name"><b>${esc(o.name)}</b>${tags ? `<small>${esc(tags)}</small>` : ''}</span>
+      <span class="r-product">${esc(o.product)}${o.note ? `<small>${esc(o.note)}</small>` : ''}</span>
+      <span class="r-price num">${typeof o.price === 'number' ? esc(fmtMoney(o.price)) : ''}</span>
+      <span class="r-phone num">${o.phone ? `<a href="tel:${esc(digits(o.phone))}" data-stop>${esc(o.phone)}</a>` : ''}</span>
+      <span class="r-ship">${shipped
+        ? `<span class="num">${esc(shortDate(o.shipDate))} 출고</span>`
+        : `<button type="button" class="btn btn-outline btn-ship-mini" data-ship="${esc(o.id)}">출고</button>`}</span>
+      ${o._pending ? '<span class="r-sync">올리는 중…</span>' : ''}
+    </article>`;
 }
 
 function renderList() {
@@ -267,7 +310,11 @@ function renderList() {
     state.filter === 'pending' ? pending : state.filter === 'shipped' ? shipped : found
   );
 
-  $('#order-list').innerHTML = shown.map(orderCard).join('');
+  const rows = state.layout === 'rows';
+  $('#order-list').classList.toggle('rows', rows);
+  $('#order-list').innerHTML = rows
+    ? (shown.length ? ROWS_HEAD + shown.map(orderRow).join('') : '')
+    : shown.map(orderCard).join('');
 
   $('#list-today').textContent = `오늘 ${fmtDate(today())}`;
   const n = shown.length;
@@ -1480,6 +1527,9 @@ function bindEvents() {
 
     const sf = t.closest('[data-seller-filter]');
     if (sf) { state.sellerFilter = sf.dataset.sellerFilter; renderList(); return; }
+
+    const lay = t.closest('[data-layout]');
+    if (lay) { setLayout(lay.dataset.layout); return; }
 
     const dropProduct = t.closest('[data-drop-product]');
     if (dropProduct) { dropProductInput(Number(dropProduct.dataset.dropProduct)); return; }
