@@ -345,8 +345,50 @@ async function markShipped(id) {
 
 const F = {
   name: '#f-name', phone: '#f-phone', address: '#f-address',
-  orderDate: '#f-orderDate', product: '#f-product', note: '#f-note', shipDate: '#f-shipDate',
+  orderDate: '#f-orderDate', note: '#f-note', shipDate: '#f-shipDate',
 };
+
+/* 주문 상품 칸: 여러 개. 저장할 때는 "상품1, 상품2" 한 줄로 합칩니다. */
+function renderProductInputs(names, focusIndex = -1) {
+  hideAc();
+  ac.input = null;
+  // 자동완성 목록이 칸 안에 들어가 있으면 같이 지워지지 않게 밖으로 빼 둡니다.
+  const acList = $('#product-ac');
+  if (acList && acList.closest('#product-rows')) $('.g-product').appendChild(acList);
+  const list = names.length ? names : [''];
+  const multi = list.length > 1;
+  $('#product-rows').innerHTML = list.map((n, i) => `
+    <div class="product-input-row">
+      <div class="ac">
+        <input type="text" class="f-product" autocomplete="off" value="${esc(n)}"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="product-ac"
+               aria-label="주문 상품 ${i + 1}"${i === 0 ? ' id="f-product"' : ''}>
+      </div>
+      ${multi ? `<button type="button" class="btn-x" data-drop-product="${i}" aria-label="상품 ${i + 1} 빼기">✕</button>` : ''}
+    </div>`).join('');
+  if (focusIndex >= 0) $$('.f-product')[Math.min(focusIndex, list.length - 1)].focus();
+}
+
+const productRowsValue = () => $$('#product-rows .f-product').map((el) => el.value);
+// 한 칸에 쉼표로 여러 개를 적어도 나눠서 셉니다.
+const readProducts = () => productRowsValue().flatMap(splitProducts);
+
+function addProductInput() {
+  const vals = productRowsValue();
+  // 비어 있는 칸이 있으면 새로 만들지 않고 그 칸으로
+  const empty = vals.findIndex((v) => !v.trim());
+  if (empty >= 0) { $$('.f-product')[empty].focus(); return; }
+  renderProductInputs([...vals, ''], vals.length);
+  state.formDirty = true;
+}
+
+function dropProductInput(i) {
+  const vals = productRowsValue();
+  vals.splice(i, 1);
+  renderProductInputs(vals);
+  state.formDirty = true;
+  updateAutoPrice();
+}
 
 /* 카드번호 칸: 여러 장. 2장 이상이면 카드마다 결제 금액 칸이 생깁니다. */
 function renderCardInputs(cards) {
@@ -416,7 +458,7 @@ function removeCardInput(i) {
 function productPriceSum() {
   let sum = 0;
   let found = 0;
-  for (const part of splitProducts($(F.product).value)) {
+  for (const part of readProducts()) {
     const p = state.products.find((x) => norm(x.name) === norm(part));
     if (p && typeof p.price === 'number') { sum += p.price; found += 1; }
   }
@@ -477,6 +519,7 @@ function openForm(order) {
   state.priceAuto = false;
   $('#price-auto').hidden = true;
   renderCardInputs(order ? getCards(order) : []);
+  renderProductInputs(order ? splitProducts(order.product) : []);
   if (order) {
     setChoice('seller', order.seller || '');
     setChoice('channel', order.channel || '');
@@ -501,7 +544,7 @@ function openForm(order) {
 function readForm() {
   const data = {};
   for (const [key, sel] of Object.entries(F)) data[key] = $(sel).value.trim();
-  data.product = splitProducts(data.product).join(', ');
+  data.product = readProducts().join(', ');
   data.cards = readCards();
   data.card = data.cards.map((c) => c.number).filter(Boolean).join(', ');
   const price = digits($('#f-price').value);
@@ -523,6 +566,7 @@ function validate(data) {
   if (!missing.length) return true;
   for (const [key] of missing) {
     if (key === 'seller' || key === 'channel') $(`.g-${key}`).classList.add('invalid');
+    else if (key === 'product') $('.f-product').classList.add('invalid');
     else $(F[key]).classList.add('invalid');
   }
   const err = $('#form-error');
@@ -530,7 +574,8 @@ function validate(data) {
   err.hidden = false;
   const first = missing[0][0];
   const target = (first === 'seller' || first === 'channel')
-    ? document.querySelector(`input[name="${first}"]`) : $(F[first]);
+    ? document.querySelector(`input[name="${first}"]`)
+    : first === 'product' ? $('.f-product') : $(F[first]);
   target.focus();
   return false;
 }
@@ -620,12 +665,12 @@ function fillCustomer(id) {
   state.formDirty = true;
   $('#customer-suggest').hidden = true;
   toast('이전 정보를 채웠습니다. 바뀐 것이 있으면 고쳐 주세요.', 3500);
-  $(F.product).focus();
+  $('.f-product').focus();
 }
 
 /* ---------------- 상품 이름 자동완성 ---------------- */
 
-const ac = { items: [], active: -1 };
+const ac = { items: [], active: -1, input: null };   // input: 지금 자동완성을 보여 주는 상품 칸
 
 function productUsage() {
   const m = new Map();
@@ -633,9 +678,9 @@ function productUsage() {
   return m;
 }
 
-// 쉼표로 여러 상품을 적을 수 있어서, 지금 적고 있는 마지막 조각만 찾습니다.
+// 한 칸에 쉼표로 여러 개를 적은 경우에도 지금 적고 있는 마지막 조각만 찾습니다.
 function productSegment() {
-  const v = $(F.product).value;
+  const v = ac.input ? ac.input.value : '';
   const i = v.lastIndexOf(',');
   return i < 0
     ? { prefix: '', seg: v.trim() }
@@ -650,8 +695,11 @@ function highlight(name, seg) {
 }
 
 function renderAc() {
-  const input = $(F.product);
+  const input = ac.input;
   const list = $('#product-ac');
+  if (!input) return;
+  // 목록을 지금 칸 바로 아래로 옮깁니다.
+  if (list.parentElement !== input.parentElement) input.parentElement.appendChild(list);
   const { seg } = productSegment();
   const usage = productUsage();
   const names = state.products.map((p) => p.name);
@@ -681,7 +729,7 @@ function renderAc() {
       : `<li role="option" id="ac-${i}" class="ac-item ac-add" data-ac="${i}">＋ "${esc(it.name)}" 새 상품으로 등록하고 넣기</li>`
     ).join('');
     if (!ac.items.length) { hideAc(); return; }
-    if (!seg) html = `<li class="ac-head">자주 쓰는 상품 · 쉼표(,)로 여러 개 적을 수 있어요</li>${html}`;
+    if (!seg) html = `<li class="ac-head">자주 쓰는 상품</li>${html}`;
   }
   list.innerHTML = html;
   list.hidden = false;
@@ -696,7 +744,8 @@ function paintAcActive() {
     li.classList.toggle('active', on);
     li.setAttribute('aria-selected', on);
   });
-  const input = $(F.product);
+  const input = ac.input;
+  if (!input) return;
   if (ac.active >= 0) input.setAttribute('aria-activedescendant', `ac-${ac.active}`);
   else input.removeAttribute('aria-activedescendant');
 }
@@ -707,14 +756,16 @@ function hideAc() {
   list.hidden = true;
   ac.items = [];
   ac.active = -1;
-  $(F.product).setAttribute('aria-expanded', 'false');
-  $(F.product).removeAttribute('aria-activedescendant');
+  $$('.f-product').forEach((el) => {
+    el.setAttribute('aria-expanded', 'false');
+    el.removeAttribute('aria-activedescendant');
+  });
 }
 
 function chooseAc(i) {
   const it = ac.items[i];
-  if (!it) return;
-  const input = $(F.product);
+  const input = ac.input;
+  if (!it || !input) return;
   const { prefix } = productSegment();
   if (it.type === 'add') {
     addProduct(it.name);
@@ -1427,6 +1478,8 @@ function bindEvents() {
     const sf = t.closest('[data-seller-filter]');
     if (sf) { state.sellerFilter = sf.dataset.sellerFilter; renderList(); return; }
 
+    const dropProduct = t.closest('[data-drop-product]');
+    if (dropProduct) { dropProductInput(Number(dropProduct.dataset.dropProduct)); return; }
     const rmCard = t.closest('[data-remove-card]');
     if (rmCard) { removeCardInput(Number(rmCard.dataset.removeCard)); return; }
 
@@ -1482,7 +1535,6 @@ function bindEvents() {
     $('#price-auto').hidden = true;
     updateCardSum();
   });
-  $(F.product).addEventListener('input', updateAutoPrice);
   $(F.name).addEventListener('input', renderCustomerSuggest);
   $(F.shipDate).addEventListener('input', updateShipToggle);
   $(F.shipDate).addEventListener('change', updateShipToggle);
@@ -1492,11 +1544,17 @@ function bindEvents() {
     updateShipToggle();
   });
 
-  const product = $(F.product);
-  product.addEventListener('focus', renderAc);
-  product.addEventListener('input', renderAc);
-  product.addEventListener('keydown', onProductKey);
-  product.addEventListener('blur', () => setTimeout(hideAc, 120));
+  const rows = $('#product-rows');
+  const isProduct = (el) => el && el.classList && el.classList.contains('f-product');
+  rows.addEventListener('focusin', (e) => { if (isProduct(e.target)) { ac.input = e.target; renderAc(); } });
+  rows.addEventListener('input', (e) => { if (isProduct(e.target)) { ac.input = e.target; renderAc(); updateAutoPrice(); } });
+  rows.addEventListener('keydown', (e) => { if (isProduct(e.target)) onProductKey(e); });
+  rows.addEventListener('focusout', (e) => {
+    if (!isProduct(e.target)) return;
+    const el = e.target;
+    setTimeout(() => { if (ac.input === el && document.activeElement !== el) hideAc(); }, 120);
+  });
+  $('#btn-add-product-row').addEventListener('click', addProductInput);
 
   form.addEventListener('submit', onSubmit);
   $('#btn-delete').addEventListener('click', onDelete);

@@ -185,12 +185,12 @@
           </div>
 
           <div class="field g-product">
-            <label class="field-label" for="f-product">주문 상품 <em>*</em> <small>누르면 등록된 상품이 나옵니다</small></label>
-            <div class="ac">
-              <input type="text" id="f-product" name="product" autocomplete="off" required
-                     role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="product-ac">
-              <ul id="product-ac" class="ac-list" role="listbox" hidden></ul>
+            <div class="label-row">
+              <span class="field-label" id="lbl-products">주문 상품 <em>*</em> <small>누르면 등록된 상품이 나옵니다</small></span>
+              <button type="button" id="btn-add-product-row" class="btn btn-outline btn-mini">＋ 상품 추가</button>
             </div>
+            <div id="product-rows" class="product-rows" role="group" aria-labelledby="lbl-products"></div>
+            <ul id="product-ac" class="ac-list" role="listbox" hidden></ul>
           </div>
 
           <label class="field g-price">

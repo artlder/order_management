@@ -992,3 +992,9 @@ input[type=date] { font-variant-numeric: tabular-nums; }
   .topnav-link { padding: 0.45rem 0.7rem; }
   #btn-logout { padding: 0.45rem 0.8rem; }
 }
+
+/* 주문 상품 여러 개 */
+.product-rows { display: grid; gap: 0.4rem; }
+.product-input-row { display: flex; gap: 0.4rem; align-items: center; }
+.product-input-row .ac { flex: 1; min-width: 0; }
+.product-input-row input { width: 100%; }
