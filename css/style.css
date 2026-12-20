@@ -279,7 +279,7 @@ main {
 .btn-ship { margin-top: 1.1rem; width: 100%; }
 
 .empty { color: var(--ink-2); margin: 3rem 0; font-size: var(--t-lead); }
-.list-footer { margin: 3rem 0 0; display: flex; justify-content: center; }
+.list-footer { margin: 3rem 0 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.6rem; }
 
 /* ---------- 입력 ---------- */
 .card { max-width: 680px; margin: 0 auto; }

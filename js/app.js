@@ -1180,6 +1180,132 @@ function exportCsv() {
   toast('파일을 내려받았습니다');
 }
 
+/* ---------------- 파일(CSV)로 주문 넣기 ----------------
+   "엑셀 파일로 내려받기"로 받은 파일과 같은 모양이면 그대로 넣을 수 있습니다. */
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
+
+// 2026-12-11, 2026.12.11, 2026/12/11, 2026년 12월 11일 → 2026-12-11
+function normDate(s) {
+  const m = String(s || '').trim().match(/^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?$/);
+  if (!m) return '';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+// "1111-2222 (30,000원), 3333-4444" → [{number, amount}]
+function parseCardsCell(s) {
+  return String(s || '').split(/,(?![^()]*\))/).map((part) => {
+    const m = part.trim().match(/^(.*?)\s*(?:\(\s*([\d,]+)\s*원?\s*\))?$/);
+    const number = (m ? m[1] : part).trim();
+    const amount = m && m[2] ? moneyValue(m[2]) : null;
+    return { number, amount };
+  }).filter((c) => c.number || c.amount != null);
+}
+
+const orderKey = (o) => [o.orderDate, norm(o.name), digits(o.phone || ''), norm(o.product)].join('|');
+
+async function readCsvFile(file) {
+  const buf = await file.arrayBuffer();
+  let text = new TextDecoder('utf-8').decode(buf);
+  // 엑셀에서 고쳐서 저장하면 한글이 EUC-KR 로 바뀌는 일이 있어 다시 읽어 봅니다.
+  if (text.includes('\uFFFD')) {
+    try { text = new TextDecoder('euc-kr').decode(buf); } catch { /* 그대로 */ }
+  }
+  return text.replace(/^\uFEFF/, '');
+}
+
+async function onImportFile(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  let rows;
+  try { rows = parseCsv(await readCsvFile(file)); } catch { rows = []; }
+  if (rows.length < 2) { toast('파일에서 주문을 찾지 못했습니다', 4500); return; }
+
+  const head = rows[0].map((h) => h.replace(/\s+/g, ''));
+  const col = (name) => head.findIndex((h) => h.startsWith(name.replace(/\s+/g, '')));
+  const idx = {
+    orderDate: col('주문 날짜'), seller: col('주문처'), channel: col('주문 방법'), name: col('성함'),
+    phone: col('전화번호'), address: col('주소'), cards: col('문화누리'), product: col('주문 상품'),
+    price: col('주문 가격'), note: col('특이사항'), shipDate: col('출고 날짜'),
+  };
+  if (idx.name < 0 || idx.orderDate < 0 || idx.product < 0) {
+    toast('이 파일은 주문 장부 모양이 아닙니다. "엑셀 파일로 내려받기"로 받은 파일 모양으로 맞춰 주세요.', 6000);
+    return;
+  }
+
+  const seen = new Set(state.orders.map(orderKey));
+  const good = [], problems = [];
+  let dup = 0;
+  rows.slice(1).forEach((r, i) => {
+    const get = (k) => (idx[k] >= 0 ? String(r[idx[k]] ?? '').trim().replace(/^'(?=[=+@])/, '') : '');
+    const line = i + 2;
+    const o = {
+      orderDate: normDate(get('orderDate')),
+      seller: get('seller'), channel: get('channel'),
+      name: get('name'), phone: get('phone'), address: get('address'),
+      product: splitProducts(get('product')).join(', '),
+      price: moneyValue(get('price')),
+      note: get('note'),
+      shipDate: normDate(get('shipDate')),
+    };
+    o.seller = OLD_SELLER_NAMES[o.seller] || o.seller;
+    o.cards = parseCardsCell(get('cards'));
+    o.card = o.cards.map((c) => c.number).filter(Boolean).join(', ');
+    const missing = [];
+    if (!o.name) missing.push('성함');
+    if (!o.orderDate) missing.push('주문 날짜');
+    if (!o.product) missing.push('주문 상품');
+    if (missing.length) { problems.push(`${line}번째 줄: ${missing.join(', ')} 없음`); return; }
+    const key = orderKey(o);
+    if (seen.has(key)) { dup++; return; }
+    seen.add(key);
+    good.push(o);
+  });
+
+  if (!good.length) {
+    toast(dup ? '파일의 주문이 모두 이미 장부에 있습니다' : '넣을 수 있는 주문이 없습니다', 5000);
+    if (problems.length) await confirmBox(`넣지 못한 줄:\n${problems.slice(0, 6).join('\n')}`, '확인', '닫기');
+    return;
+  }
+  const names = good.slice(0, 5).map((o) => `· ${o.orderDate.slice(5).replace('-', '/')} ${o.name}`).join('\n');
+  const more = good.length > 5 ? `\n… 외 ${good.length - 5}건` : '';
+  const skip = [
+    dup ? `이미 장부에 있는 주문 ${dup}건은 빼고 넣습니다.` : '',
+    problems.length ? `칸이 빠진 줄 ${problems.length}개는 넣지 않습니다.\n${problems.slice(0, 3).join('\n')}` : '',
+  ].filter(Boolean).join('\n');
+  const ok = await confirmBox(`주문 ${good.length}건을 장부에 넣을까요?\n${names}${more}${skip ? `\n\n${skip}` : ''}`, '넣기', '그만두기');
+  if (!ok) return;
+
+  const now = Date.now();
+  good.forEach((o, i) => saveQuietly('orders', state.store.newId('orders'), { ...o, createdAt: now + i }));
+  setFilter('all');
+  state.query = '';
+  $('#search').value = '';
+  renderList();
+  toast(`주문 ${good.length}건을 넣었습니다 ✓`, 4000);
+}
+
 /* ---------------- 함께 쓰는 사람 ---------------- */
 
 const cleanEmail = (v) => String(v || '').trim().toLowerCase();
@@ -1375,6 +1501,8 @@ function bindEvents() {
   form.addEventListener('submit', onSubmit);
   $('#btn-delete').addEventListener('click', onDelete);
   $('#btn-export').addEventListener('click', exportCsv);
+  $('#btn-import-orders').addEventListener('click', () => $('#import-file').click());
+  $('#import-file').addEventListener('change', onImportFile);
   $('#btn-find-address').addEventListener('click', openAddressSearch);
   $('#btn-address-close').addEventListener('click', closeAddressSearch);
   $('#address-modal').addEventListener('click', (e) => { if (e.target.id === 'address-modal') closeAddressSearch(); });
