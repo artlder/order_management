@@ -205,7 +205,7 @@ function route() {
     if (order) openForm(order);
     else { toast('그 주문을 찾지 못했습니다'); go('#/list'); }
   } else if (r.name === 'products') {
-    state.editingProductId = null;
+    closeProductEdit();
     showView('products');
     renderProducts();
     window.scrollTo(0, 0);
@@ -847,6 +847,7 @@ function setProductPhoto(pid, url) {
   saveQuietly('products', pid, { photoVersion: ver });
   if (state.viewerPid === pid) $('#photo-big').src = url;
   if (state.view === 'products') renderProducts();
+  refreshProductEditPhoto();
   toast('사진을 넣었습니다 ✓');
 }
 
@@ -861,6 +862,7 @@ async function removeProductPhoto(pid) {
   state.store.remove('productPhotos', pid).catch((err) => console.warn(err));
   saveQuietly('products', pid, { photoVersion: null });
   renderProducts();
+  refreshProductEditPhoto();
   toast('사진을 뺐습니다');
 }
 
@@ -934,21 +936,6 @@ function renderProducts() {
 
   $('#product-list').innerHTML = shown.map((p) => {
     const used = usage.get(norm(p.name)) || 0;
-    if (state.editingProductId === p.id) {
-      return `
-        <li class="product-row editing" data-pid="${esc(p.id)}">
-          <input type="text" class="p-edit-input" value="${esc(p.name)}" aria-label="상품 이름 고치기">
-          <span class="money p-edit-price-wrap">
-            <input type="text" class="p-edit-price" inputmode="numeric" placeholder="가격" aria-label="상품 가격 고치기"
-                   value="${typeof p.price === 'number' ? esc(p.price.toLocaleString('ko-KR')) : ''}">
-            <span class="money-unit" aria-hidden="true">원</span>
-          </span>
-          <div class="product-actions">
-            <button type="button" class="btn btn-primary btn-mini" data-p-save="${esc(p.id)}">저장</button>
-            <button type="button" class="btn btn-quiet btn-mini" data-p-cancel>그만두기</button>
-          </div>
-        </li>`;
-    }
     return `
       <li class="product-row" data-pid="${esc(p.id)}">
         <button type="button" class="thumb" data-p-photo="${esc(p.id)}"
@@ -978,12 +965,6 @@ function renderProducts() {
     `지금까지 주문에 적힌 상품 중 아직 등록하지 않은 것이 ${missing.length}개 있어요.`;
 
   hydratePhotos($('#product-list'));
-
-  const editInput = $('.p-edit-input');
-  if (editInput && document.activeElement !== editInput) {
-    editInput.focus();
-    editInput.setSelectionRange(editInput.value.length, editInput.value.length);
-  }
 }
 
 function onAddProduct(e) {
@@ -1001,18 +982,61 @@ function onAddProduct(e) {
   input.focus();
 }
 
-function saveProductName(id) {
-  const input = $('.p-edit-input');
-  const name = input ? input.value.trim() : '';
-  if (!name) { toast('상품 이름을 적어 주세요'); return; }
-  if (findProduct(name, id)) { toast('같은 이름의 상품이 이미 있어요'); return; }
-  const price = moneyValue(($('.p-edit-price') || {}).value || '');
+/* 상품 고치기 창 */
+function openProductEdit(id) {
   const p = state.products.find((x) => x.id === id);
-  if (p) { p.name = name; p.price = price; }
-  saveQuietly('products', id, { name, price });
+  if (!p) return;
+  state.editingProductId = id;
+  $('#pe-name').value = p.name;
+  $('#pe-price').value = typeof p.price === 'number' ? p.price.toLocaleString('ko-KR') : '';
+  $('#pe-error').hidden = true;
+  refreshProductEditPhoto();
+  $('#product-modal').hidden = false;
+  const input = $('#pe-name');
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+function closeProductEdit() {
   state.editingProductId = null;
+  $('#product-modal').hidden = true;
+}
+
+// 창 안의 사진 네모를 지금 상태에 맞춥니다 (사진을 넣거나 뺀 뒤에도 부름)
+async function refreshProductEditPhoto() {
+  const id = state.editingProductId;
+  const p = id && state.products.find((x) => x.id === id);
+  if (!p) return;
+  const img = $('#pe-photo-img');
+  const has = Boolean(p.photoVersion);
+  $('#pe-photo .thumb-empty').hidden = has;
+  $('#pe-photo-remove').hidden = !has;
+  $('#pe-photo-pick').textContent = has ? '사진 바꾸기' : '사진 넣기';
+  img.hidden = !has;
+  img.removeAttribute('src');
+  if (has) {
+    const url = await getPhotoUrl(id, p.photoVersion);
+    if (url && state.editingProductId === id) img.src = url;
+  }
+}
+
+function saveProductEdit(e) {
+  if (e) e.preventDefault();
+  const id = state.editingProductId;
+  const p = state.products.find((x) => x.id === id);
+  if (!p) { closeProductEdit(); return; }
+  const name = $('#pe-name').value.trim();
+  const err = $('#pe-error');
+  const fail = (msg) => { err.textContent = msg; err.hidden = false; $('#pe-name').focus(); };
+  if (!name) { fail('상품 이름을 적어 주세요.'); return; }
+  if (findProduct(name, id)) { fail('같은 이름의 상품이 이미 있어요.'); return; }
+  const price = moneyValue($('#pe-price').value);
+  p.name = name;
+  p.price = price;
+  saveQuietly('products', id, { name, price });
+  closeProductEdit();
   renderProducts();
-  toast('고쳤습니다. 이미 적은 주문은 그대로 둡니다.', 3500);
+  toast('고쳤습니다 ✓');
 }
 
 async function deleteProduct(id) {
@@ -1211,10 +1235,7 @@ function bindEvents() {
     if (acItem) { chooseAc(Number(acItem.dataset.ac)); return; }
 
     const pEdit = t.closest('[data-p-edit]');
-    if (pEdit) { state.editingProductId = pEdit.dataset.pEdit; renderProducts(); return; }
-    const pSave = t.closest('[data-p-save]');
-    if (pSave) { saveProductName(pSave.dataset.pSave); return; }
-    if (t.closest('[data-p-cancel]')) { state.editingProductId = null; renderProducts(); return; }
+    if (pEdit) { openProductEdit(pEdit.dataset.pEdit); return; }
     const pDel = t.closest('[data-p-del]');
     if (pDel) { deleteProduct(pDel.dataset.pDel); }
   });
@@ -1224,10 +1245,6 @@ function bindEvents() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('order')) e.target.click();
-    if (e.target.classList && (e.target.classList.contains('p-edit-input') || e.target.classList.contains('p-edit-price'))) {
-      if (e.key === 'Enter') { e.preventDefault(); saveProductName(state.editingProductId); }
-      if (e.key === 'Escape') { state.editingProductId = null; renderProducts(); }
-    }
   });
 
   $('#search').addEventListener('input', (e) => { state.query = e.target.value; renderList(); });
@@ -1283,16 +1300,22 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('#address-modal').hidden) closeAddressSearch();
     if (e.key === 'Escape' && !$('#photo-modal').hidden) closePhotoViewer();
+    else if (e.key === 'Escape' && !$('#product-modal').hidden && $('#modal').hidden) closeProductEdit();
   });
 
   $('#form-product').addEventListener('submit', onAddProduct);
-  $('#p-name').addEventListener('input', () => { state.editingProductId = null; renderProducts(); });
+  $('#p-name').addEventListener('input', renderProducts);
   $('#btn-import').addEventListener('click', importProducts);
   $('#p-photo-btn').addEventListener('click', () => pickPhoto('new'));
   $('#p-price').addEventListener('input', (e) => { e.target.value = fmtPriceInput(e.target.value); });
-  $('#product-list').addEventListener('input', (e) => {
-    if (e.target.classList.contains('p-edit-price')) e.target.value = fmtPriceInput(e.target.value);
-  });
+  $('#form-product-edit').addEventListener('submit', saveProductEdit);
+  $('#form-product-edit').addEventListener('input', () => { $('#pe-error').hidden = true; });
+  $('#pe-price').addEventListener('input', (e) => { e.target.value = fmtPriceInput(e.target.value); });
+  $('#pe-cancel').addEventListener('click', closeProductEdit);
+  $('#pe-photo').addEventListener('click', () => pickPhoto(state.editingProductId));
+  $('#pe-photo-pick').addEventListener('click', () => pickPhoto(state.editingProductId));
+  $('#pe-photo-remove').addEventListener('click', () => removeProductPhoto(state.editingProductId));
+  $('#product-modal').addEventListener('click', (e) => { if (e.target.id === 'product-modal') closeProductEdit(); });
   $('#p-photo-clear').addEventListener('click', () => setNewPhoto(null));
   $('#photo-file').addEventListener('change', onPhotoFile);
   $('#photo-close').addEventListener('click', closePhotoViewer);
@@ -1358,7 +1381,8 @@ function bindEvents() {
 
 function onProductsChanged(list) {
   state.products = list;
-  if (state.view === 'products' && !state.editingProductId) renderProducts();
+  if (state.view === 'products') renderProducts();
+  if (state.editingProductId && !state.products.some((p) => p.id === state.editingProductId)) closeProductEdit();
   if (state.view === 'form' && !$('#product-ac').hidden) renderAc();
 }
 
@@ -1406,7 +1430,7 @@ async function start() {
         state.loaded = true;
         if (first) route();
         else if (state.view === 'list') renderList();
-        else if (state.view === 'products' && !state.editingProductId) renderProducts();
+        else if (state.view === 'products') renderProducts();
       },
       (err) => {
         console.error(err);

@@ -675,7 +675,6 @@ input[type=date] { font-variant-numeric: tabular-nums; }
 .product-usage { font-size: 0.9375rem; color: var(--ink-3); }
 .product-actions { display: flex; gap: 0.4rem; flex: none; }
 .product-actions .btn-del { color: var(--danger); }
-.product-row.editing input { flex: 1; min-width: 12rem; }
 
 /* ---------- 넓은 화면(PC) ---------- */
 @media (min-width: 760px) {
@@ -830,7 +829,6 @@ input[type=date] { font-variant-numeric: tabular-nums; }
 .thumb-add { width: 3.4rem; height: 3.4rem; }
 .product-add-row { align-items: center; }
 .product-row { flex-wrap: nowrap; }
-.product-row.editing { flex-wrap: wrap; }
 
 .p-photo-help { margin: 0.5rem 0 0; font-size: 0.9375rem; color: var(--ink-3); display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: baseline; }
 .link-btn {
@@ -941,13 +939,11 @@ input[type=date] { font-variant-numeric: tabular-nums; }
 /* 상품 등록 줄: [사진][이름][가격][등록하기] */
 .p-price-wrap { flex: none; width: 9rem; }
 .product-usage b { color: var(--ink); font-weight: 700; }
-.product-row.editing .p-edit-price-wrap { flex: none; width: 9rem; }
 
 @media (max-width: 759px) {
   .product-add-row { flex-wrap: wrap; }
   .product-add-row #p-name { flex: 1 1 calc(100% - 4rem); }
   .p-price-wrap { flex: 1; width: auto; }
-  .product-row.editing .p-edit-price-wrap { flex: 1; width: auto; }
 }
 
 /* PC: 카드가 2장 이상이면 카드만 한 줄을 통째로 쓰고, 카드 묶음을 옆으로 나란히 */
@@ -963,3 +959,15 @@ input[type=date] { font-variant-numeric: tabular-nums; }
   }
   .order-form.multi-cards .card-list { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 }
+
+/* 상품 고치기 창 */
+.pe-box { display: flex; flex-direction: column; max-height: 100%; overflow-y: auto; }
+.pe-box h2 { margin: 0 0 1.1rem; font-size: var(--t-lead); font-weight: 700; }
+.pe-photo-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.1rem; }
+.pe-thumb { width: 5.5rem; height: 5.5rem; }
+.pe-photo-btns { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; }
+.pe-photo-btns .btn-del { color: var(--danger); }
+.pe-box #pe-name { width: 100%; margin-bottom: 1rem; }
+.pe-box .money input { width: 100%; }
+.pe-error { margin: 0.75rem 0 0; padding: 0.6rem 0.8rem; border-radius: var(--r-surface); background: var(--danger-tint); color: var(--danger); font-weight: 600; font-size: var(--t-small); }
+.pe-note { margin: 0.9rem 0 1.25rem; font-size: 0.9375rem; color: var(--ink-3); }

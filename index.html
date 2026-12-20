@@ -258,6 +258,36 @@
     </div>
   </div>
 
+  <!-- 상품 고치기 창 -->
+  <div id="product-modal" class="modal" hidden>
+    <form id="form-product-edit" class="modal-box pe-box" role="dialog" aria-modal="true" aria-labelledby="pe-title" autocomplete="off" novalidate>
+      <h2 id="pe-title">상품 고치기</h2>
+      <div class="pe-photo-row">
+        <button type="button" id="pe-photo" class="thumb pe-thumb" aria-label="사진 넣기 또는 바꾸기">
+          <span class="thumb-empty"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>사진</span>
+          <img id="pe-photo-img" alt="" hidden>
+        </button>
+        <div class="pe-photo-btns">
+          <button type="button" id="pe-photo-pick" class="btn btn-outline btn-mini">사진 넣기</button>
+          <button type="button" id="pe-photo-remove" class="btn btn-quiet btn-mini btn-del" hidden>사진 빼기</button>
+        </div>
+      </div>
+      <label class="field-label" for="pe-name">상품 이름</label>
+      <input type="text" id="pe-name">
+      <label class="field-label" for="pe-price">가격 <small>안 넣어도 됩니다</small></label>
+      <span class="money">
+        <input type="text" id="pe-price" inputmode="numeric" placeholder="0">
+        <span class="money-unit" aria-hidden="true">원</span>
+      </span>
+      <p id="pe-error" class="pe-error" role="alert" hidden></p>
+      <p class="pe-note">이름·가격을 고쳐도 이미 적은 주문은 그대로 둡니다.</p>
+      <div class="modal-actions">
+        <button type="button" id="pe-cancel" class="btn btn-ghost">그만두기</button>
+        <button type="submit" class="btn btn-primary">저장하기</button>
+      </div>
+    </form>
+  </div>
+
   <!-- 상품 사진 크게 보기 -->
   <div id="photo-modal" class="modal" hidden>
     <div class="photo-box" role="dialog" aria-modal="true" aria-labelledby="photo-title">
