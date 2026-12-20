@@ -68,7 +68,10 @@ function fmtPhone(s) {
 }
 
 function fmtCard(s) {
-  return digits(s).slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1-');
+  const t = String(s ?? '');
+  // 종이 장부에서 옮긴 "(유효 01/28)", "(?)" 같은 글이 있으면 숫자만 남기지 않고 그대로 둔다
+  if (/[()가-힣]/.test(t)) return t;
+  return digits(t).slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1-');
 }
 
 // 가격: 12000 → "12,000원"
