@@ -1461,7 +1461,7 @@ function onAddStaff(e) {
   input.value = '';
   msg.hidden = true;
   renderPeople();
-  toast(`넣었습니다 ✓ 이제 그 계정으로 구글 로그인하면 됩니다.`, 4500);
+  toast(`넣었습니다 ✓ 이제 그 이메일로 들어오면 됩니다.`, 4500);
 }
 
 async function removeStaff(email) {
@@ -1640,6 +1640,11 @@ function bindEvents() {
     const lay = t.closest('[data-layout]');
     if (lay) { setLayout(lay.dataset.layout); return; }
 
+    const vSend = t.closest('#btn-verify-send');
+    if (vSend) { onVerifySend(vSend); return; }
+    const vCheck = t.closest('#btn-verify-check');
+    if (vCheck) { onVerifyCheck(vCheck); return; }
+
     if (t.closest('[data-install]')) { onInstall(); return; }
     if (t.closest('[data-open-outside]')) { openOutside(); return; }
     if (t.closest('#install-later')) {
@@ -1773,7 +1778,9 @@ function bindEvents() {
     btn.disabled = true;
     btn.textContent = '들어가는 중…';
     try {
-      await state.store.login($('#login-email').value.trim(), $('#login-password').value);
+      const email = $('#login-email').value.trim();
+      await state.store.login(email, $('#login-password').value);
+      rememberEmailLogin(email);
     } catch (ex) {
       err.textContent = errorText(ex, '들어가지 못했습니다. 다시 해 주세요.');
       err.hidden = false;
@@ -1790,6 +1797,7 @@ function bindEvents() {
     btn.disabled = true;
     try {
       await state.store.loginWithGoogle();
+      rememberEmailLogin('');
     } catch (ex) {
       const code = String(ex && ex.code || '');
       // 사용자가 로그인 창을 그냥 닫은 경우는 오류로 보이지 않게
@@ -1802,6 +1810,8 @@ function bindEvents() {
       btn.disabled = false;
     }
   });
+
+  $('#auto-login').addEventListener('change', onAutoLoginChange);
 
   $('#btn-logout').addEventListener('click', async () => {
     const ok = await confirmBox('나가시겠어요?\n다음에 들어올 때 다시 로그인해야 합니다.', '나가기', '그대로 있기');
@@ -1817,6 +1827,107 @@ function bindEvents() {
   window.addEventListener('online', updateOnline);
   window.addEventListener('offline', updateOnline);
   updateOnline();
+}
+
+/* ---------------- 자동 로그인 ---------------- */
+
+const AUTO_LOGIN = 'pulip-auto-login';     // '0' 이면 끔. 없으면 켬
+const LAST_LOGIN = 'pulip-last-login';     // 마지막에 이메일로 들어온 경우 그 이메일
+
+function autoLoginOn() {
+  try { return localStorage.getItem(AUTO_LOGIN) !== '0'; } catch { return true; }
+}
+
+function onAutoLoginChange(e) {
+  const on = e.target.checked;
+  try {
+    localStorage.setItem(AUTO_LOGIN, on ? '1' : '0');
+    if (!on) localStorage.removeItem(LAST_LOGIN);
+  } catch { /* 저장 못 하는 기기 */ }
+  state.store.setAutoLogin(on).catch((err) => console.warn('자동 로그인 설정 실패', err));
+}
+
+function rememberEmailLogin(email) {
+  try {
+    if (email && autoLoginOn()) localStorage.setItem(LAST_LOGIN, email);
+    else localStorage.removeItem(LAST_LOGIN);
+  } catch { /* 저장 못 하는 기기 */ }
+}
+
+// 지난번에 이메일로 들어왔으면 이메일 칸을 펼치고 채워 둡니다. 비밀번호는 앱이 저장하지 않습니다.
+function prepareLogin() {
+  $('#auto-login').checked = autoLoginOn();
+  $('#login-password').value = '';
+  let last = '';
+  try { last = localStorage.getItem(LAST_LOGIN) || ''; } catch { /* 무시 */ }
+  if (last) {
+    $('.login-email').open = true;
+    $('#login-email').value = last;
+  }
+}
+
+/* ---------------- 장부를 못 여는 계정 안내 ---------------- */
+
+function renderBlocked(user, err) {
+  const denied = String(err && err.code || '').includes('permission-denied');
+  const needVerify = denied && user.email && !user.verified;
+  $('#topnav').hidden = true;
+  const who = user.email ? `지금 들어온 계정: <b>${esc(user.email)}</b><br>` : '';
+  $('#view-loading').innerHTML = needVerify ? `
+    <div class="card narrow verify-card">
+      <h2>이메일을 한 번 확인해 주세요</h2>
+      <p class="hint">${who}이메일과 비밀번호로 만든 계정은, 본인 이메일이 맞는지 처음 한 번 확인해야 장부가 열립니다.</p>
+      <ol class="install-steps">
+        <li>아래 <b>확인 메일 보내기</b>를 누르세요.</li>
+        <li>메일함에서 받은 메일을 열고 안의 <b>주소(링크)</b>를 누르세요. 안 보이면 <b>스팸함</b>도 봐 주세요.</li>
+        <li>이 화면으로 돌아와 <b>확인했어요</b>를 누르세요.</li>
+      </ol>
+      <button type="button" id="btn-verify-send" class="btn btn-primary btn-block">확인 메일 보내기</button>
+      <button type="button" id="btn-verify-check" class="btn btn-outline btn-block">확인했어요</button>
+      <p id="verify-msg" class="verify-msg" role="status" hidden></p>
+      <p class="hint verify-more">지메일이면 메일 없이 <b>나가기</b> → <b>Google로 들어가기</b>로도 됩니다.</p>
+    </div>` :
+    `<p class="center big-msg">${esc(errorText(err, '장부를 불러오지 못했습니다.'))}` +
+    (who ? `<br><small>${who}` +
+      (denied ? '장부를 이미 쓰고 있는 분께 이 이메일을 <b>사람</b> 메뉴에서 넣어 달라고 하세요.<br>넣어 준 뒤 이 화면을 새로 고침하면 됩니다.<br>' : '') +
+      '다른 계정으로 들어가려면 오른쪽 위 "나가기"를 누르세요.</small>' : '') + '</p>';
+  showView('loading');
+}
+
+function verifyMsg(text, bad = false) {
+  const el = $('#verify-msg');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('bad', bad);
+  el.hidden = false;
+}
+
+async function onVerifySend(btn) {
+  btn.disabled = true;
+  try {
+    await state.store.sendVerifyMail();
+    verifyMsg(`${state.user.email} 로 메일을 보냈습니다. 메일 안의 주소를 누른 뒤 "확인했어요"를 눌러 주세요.`);
+    btn.textContent = '메일 다시 보내기';
+  } catch (err) {
+    console.error(err);
+    verifyMsg(String(err && err.code || '').includes('too-many-requests')
+      ? '방금 보냈습니다. 메일함과 스팸함을 먼저 보시고, 없으면 몇 분 뒤에 다시 눌러 주세요.'
+      : errorText(err, '메일을 보내지 못했습니다. 다시 눌러 주세요.'), true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function onVerifyCheck(btn) {
+  btn.disabled = true;
+  try {
+    if (await state.store.checkVerified()) { location.reload(); return; }
+    verifyMsg('아직 확인되지 않았습니다. 메일 안의 주소를 누른 뒤 다시 눌러 주세요.', true);
+  } catch (err) {
+    console.error(err);
+    verifyMsg(errorText(err, '확인하지 못했습니다. 다시 눌러 주세요.'), true);
+  }
+  btn.disabled = false;
 }
 
 /* ---------------- 시작 ---------------- */
@@ -1840,11 +1951,15 @@ async function start() {
     return;
   }
   $('#banner-demo').hidden = !state.store.demo;
+  const loadingHtml = $('#view-loading').innerHTML;
+  if (!autoLoginOn()) state.store.setAutoLogin(false).catch((err) => console.warn('자동 로그인 설정 실패', err));
 
   state.store.onAuth((user) => {
     state.unsubs.forEach((u) => u());
     state.unsubs = [];
     state.user = user;
+    clearTimeout(state.slowTimer);
+    $('#view-loading').innerHTML = loadingHtml;   // 앞 계정의 안내 글이 남지 않게
     if (!user) {
       state.orders = [];
       state.products = [];
@@ -1852,6 +1967,7 @@ async function start() {
       state.loaded = false;
       $('#btn-logout').hidden = true;
       $('#topnav').hidden = true;
+      prepareLogin();
       showView('login');
       return;
     }
@@ -1859,7 +1975,6 @@ async function start() {
     $('#topnav').hidden = false;
     state.loaded = false;
     showView('loading');
-    clearTimeout(state.slowTimer);
     state.slowTimer = setTimeout(() => {
       if (!state.loaded && state.view === 'loading') {
         $('#view-loading').innerHTML =
@@ -1879,16 +1994,8 @@ async function start() {
       },
       (err) => {
         console.error(err);
-        const denied = String(err && err.code || '').includes('permission-denied');
-        const who = user.email
-          ? `<br><small>지금 들어온 계정: <b>${esc(user.email)}</b><br>` +
-            (denied ? '장부를 이미 쓰고 있는 분께 이 이메일을 <b>사람</b> 메뉴에서 넣어 달라고 하세요.<br>넣어 준 뒤 이 화면을 새로 고침하면 됩니다.<br>' : '') +
-            '다른 계정으로 들어가려면 오른쪽 위 "나가기"를 누르세요.</small>'
-          : '';
-        $('#topnav').hidden = true;
-        $('#view-loading').innerHTML =
-          `<p class="center big-msg">${esc(errorText(err, '장부를 불러오지 못했습니다.'))}${who}</p>`;
-        showView('loading');
+        clearTimeout(state.slowTimer);   // 안내 글이 "오래 걸립니다"로 덮이지 않게
+        renderBlocked(user, err);
       }
     ));
 
@@ -1907,10 +2014,12 @@ async function start() {
     // 상품 목록은 못 불러와도 주문 장부는 쓸 수 있게 합니다.
     state.unsubs.push(state.store.subscribe('products', onProductsChanged, (err) => {
       console.error(err);
-      if (!state.productsWarned) {
+      // 장부 자체를 못 여는 계정에는 따로 안내가 나오므로, 장부가 열린 경우에만 알립니다.
+      setTimeout(() => {
+        if (!state.loaded || state.productsWarned) return;
         state.productsWarned = true;
         toast('상품 목록을 불러오지 못했습니다. Firebase 보안 규칙을 새로 게시했는지 확인해 주세요.', 7000);
-      }
+      }, 1500);
     }));
   });
 }

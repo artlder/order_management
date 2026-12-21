@@ -65,6 +65,7 @@
           Google로 들어가기
         </button>
         <p id="login-error" class="error" hidden></p>
+        <label class="auto-login"><input type="checkbox" id="auto-login" checked> <span>자동 로그인 <small>여럿이 쓰는 컴퓨터에서는 꺼 주세요</small></span></label>
         <button type="button" class="btn btn-quiet btn-block" data-install hidden>휴대폰에 앱으로 설치하는 방법</button>
 
         <details class="login-email">
@@ -276,9 +277,9 @@
           <h2 class="display">장부를 함께 쓰는 사람</h2>
         </div>
       </div>
-      <p class="people-help">여기에 넣은 <b>구글 계정</b>은 이 장부를 보고 적을 수 있습니다.<br>넣은 사람도 다른 사람을 넣거나 뺄 수 있습니다.</p>
+      <p class="people-help">여기에 넣은 이메일은 이 장부를 보고 적을 수 있습니다. 넣은 사람도 다른 사람을 넣거나 뺄 수 있습니다.<br><b>구글 계정</b>은 바로 되고, <b>이메일·비밀번호 계정</b>은 처음 한 번 확인 메일을 눌러야 열립니다.</p>
       <form id="form-staff" class="product-add" autocomplete="off" novalidate>
-        <label class="field-label" for="s-email">구글 이메일 <small>예: hong@gmail.com</small></label>
+        <label class="field-label" for="s-email">이메일 <small>예: hong@gmail.com</small></label>
         <div class="product-add-row">
           <input type="email" id="s-email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="이메일 주소">
           <button type="submit" id="btn-add-staff" class="btn btn-primary">추가하기</button>

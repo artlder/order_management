@@ -4,6 +4,7 @@
 // 사진은 크기가 커서 상품 이름과 따로 두고, 화면에 보일 때만 getOne 으로 하나씩 가져옵니다.
 // 두 저장소는 같은 모양의 함수를 내놓습니다:
 //   onAuth(cb), login(email, pw), loginWithGoogle(), logout(),
+//   setAutoLogin(on), sendVerifyMail(), checkVerified(),
 //   subscribe(col, cb, onError), getOne(col, id, { fresh }), newId(col), save(col, id, data), remove(col, id)
 
 import { firebaseConfig } from './firebase-config.js';
@@ -39,11 +40,42 @@ async function createFirebaseStore() {
     db = fs.getFirestore(app);
   }
   const colRef = (col) => fs.collection(db, col);
+  auth.languageCode = 'ko';   // 확인 메일을 한글로 보냅니다.
+
+  // 로그인 정보를 새로 받아, 이메일 확인이 끝났는지 봅니다. 보안 규칙은 이 로그인 정보(토큰)를 보고 판단합니다.
+  async function refreshVerified(u) {
+    await u.reload();
+    if (u.emailVerified) await u.getIdToken(true);
+    return u.emailVerified;
+  }
+
+  let authSeq = 0;
 
   return {
     demo: false,
     onAuth(cb) {
-      return authMod.onAuthStateChanged(auth, (u) => cb(u ? { email: u.email } : null));
+      return authMod.onAuthStateChanged(auth, async (u) => {
+        const seq = ++authSeq;
+        // 이메일 확인은 끝났는데 로그인 정보가 옛것이면(최대 1시간) 새로 받고 시작합니다.
+        if (u && u.emailVerified && u.providerData.some((p) => p.providerId === 'password')) {
+          try {
+            const t = await u.getIdTokenResult();
+            if (!t.claims.email_verified) await u.getIdToken(true);
+          } catch (e) { console.warn('로그인 정보를 새로 받지 못했습니다:', e); }
+          if (seq !== authSeq) return;   // 그사이 나갔거나 다른 계정으로 들어옴
+        }
+        cb(u ? { email: u.email, verified: u.emailVerified } : null);
+      });
+    },
+    // 켜짐: 창을 닫아도 로그인 유지 / 꺼짐: 창을 닫으면 로그아웃
+    setAutoLogin(on) {
+      return authMod.setPersistence(auth, on ? authMod.indexedDBLocalPersistence : authMod.browserSessionPersistence);
+    },
+    sendVerifyMail() {
+      return authMod.sendEmailVerification(auth.currentUser, { url: location.origin + location.pathname });
+    },
+    checkVerified() {
+      return auth.currentUser ? refreshVerified(auth.currentUser) : Promise.resolve(false);
     },
     login(email, password) {
       return authMod.signInWithEmailAndPassword(auth, email, password);
@@ -110,7 +142,10 @@ function createDemoStore() {
 
   return {
     demo: true,
-    onAuth(cb) { cb({ email: '연습' }); return () => {}; },
+    onAuth(cb) { cb({ email: '연습', verified: true }); return () => {}; },
+    setAutoLogin() { return Promise.resolve(); },
+    sendVerifyMail() { return Promise.resolve(); },
+    checkVerified() { return Promise.resolve(true); },
     login() { return Promise.resolve(); },
     loginWithGoogle() { return Promise.resolve(); },
     logout() { return Promise.resolve(); },
